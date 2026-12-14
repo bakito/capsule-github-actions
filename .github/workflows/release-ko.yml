@@ -20,6 +20,13 @@ on:
         type: string
         required: true
         description: Fully qualified lowercase destination without tag or digest.
+      base-image-dockerfile:
+        type: string
+        default: ''
+        description: Optional Dockerfile used to build a temporary multi-platform ko base image.
+      base-image-context:
+        type: string
+        default: '.'
       registry-username:
         type: string
         default: ''
@@ -41,58 +48,17 @@ permissions: {}
 jobs:
   build:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
     permissions:
       contents: read
-    outputs:
-      artifact-id: ${{ steps.upload.outputs.artifact-id }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.sha }}
-          persist-credentials: false
-      - name: Verify source checkout
-        shell: bash
-        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e
-        with:
-          go-version-file: ${{ inputs.go-version-file }}
-          cache: false
-      - name: Install pinned Task
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/build-tools"
-          GOBIN="$RUNNER_TEMP/build-tools" go install github.com/go-task/task/v3/cmd/task@v3.45.5
-          echo "$RUNNER_TEMP/build-tools" >> "$GITHUB_PATH"
-      - name: Export image without publication credentials
-        shell: bash
-        env:
-          TASKFILE_TARGET: ${{ inputs.taskfile-target }}
-          COMPONENT: ${{ inputs.component }}
-          PLATFORMS: ${{ inputs.platforms }}
-          KO_DOCKER_REPO: ${{ inputs.image }}
-          EXPORT_DIR: ${{ runner.temp }}/release-payload
-        run: |
-          [[ "$TASKFILE_TARGET" =~ ^[a-zA-Z0-9_][a-zA-Z0-9_./:-]*$ ]] || exit 1
-          VERSION="${GITHUB_REF#refs/tags/v}"
-          export VERSION
-          export KO_TAGS="${VERSION//+/_}"
-          task --silent "$TASKFILE_TARGET"
-      - name: Retain native SBOM artifacts
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: sbom-${{ inputs.component }}
-          path: ${{ runner.temp }}/release-payload/sbom
-          if-no-files-found: error
-      - name: Upload immutable build result
-        id: upload
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: release-ko-${{ inputs.component }}-${{ github.run_attempt }}
-          path: ${{ runner.temp }}/release-payload
-          if-no-files-found: error
-          retention-days: 7
+    uses: ./.github/workflows/build-ko.yml
+    with:
+      component: ${{ inputs.component }}
+      taskfile-target: ${{ inputs.taskfile-target }}
+      platforms: ${{ inputs.platforms }}
+      go-version-file: ${{ inputs.go-version-file }}
+      image: ${{ inputs.image }}
+      base-image-dockerfile: ${{ inputs.base-image-dockerfile }}
+      base-image-context: ${{ inputs.base-image-context }}
   publish:
     needs: build
     runs-on: ubuntu-24.04

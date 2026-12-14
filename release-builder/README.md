@@ -43,6 +43,30 @@ For GHCR, publishing uses the caller's GitHub actor and token. Other registries
 require an explicit `registry-username` and `registry-password` secret. Do not use
 `secrets: inherit`. `sign-image` defaults to `true`; provenance is always generated.
 
+## Custom base images and PR builds
+
+`release-ko.yml` delegates its build to `build-ko.yml`. Call `build-ko.yml`
+directly for PR image checks with only `contents: read`; it never publishes to
+the destination registry or requests signing permissions. It returns the immutable
+`artifact-id` and retains the same OCI layout and native SBOMs used for releases.
+Tag builds use the release version; other builds use the triggering source SHA.
+
+Both workflows accept optional `base-image-dockerfile` and `base-image-context`
+(default `.`) inputs. When a Dockerfile is supplied, the build uses GitHub's
+temporary registry service and Docker's pinned QEMU, Buildx, and build actions to
+prepare a multi-platform base. Its immutable local reference is passed to the
+export Task as `KO_DEFAULTBASEIMAGE`. The base stays on the build runner, and
+GitHub cleans up the service automatically. Callers need no registry-management
+script. With no Dockerfile, the service and Docker setup steps are skipped.
+
+```yaml
+with:
+  component: controller
+  image: ghcr.io/projectcapsule/example
+  taskfile-target: image:export
+  base-image-dockerfile: Dockerfile.base
+```
+
 ## Export and publication
 
 The ko export target receives `COMPONENT`, `PLATFORMS`, `KO_DOCKER_REPO`, `VERSION`,
