@@ -20,6 +20,10 @@ on:
         type: string
         required: true
         description: Fully qualified lowercase destination without tag or digest.
+      image-tag:
+        type: string
+        default: ''
+        description: Optional image version/tag override; also retained as an additional release tag.
       base-image-dockerfile:
         type: string
         default: ''
@@ -57,6 +61,7 @@ jobs:
       platforms: ${{ inputs.platforms }}
       go-version-file: ${{ inputs.go-version-file }}
       image: ${{ inputs.image }}
+      image-tag: ${{ inputs.image-tag }}
       base-image-dockerfile: ${{ inputs.base-image-dockerfile }}
       base-image-context: ${{ inputs.base-image-context }}
   publish:
@@ -106,3 +111,10 @@ jobs:
           payload-directory: ${{ runner.temp }}/release-payload
           registry-username: ${{ inputs.registry-username || github.actor }}
           registry-password: ${{ secrets.registry-password || (startsWith(inputs.image, 'ghcr.io/') && github.token) || '' }}
+      - name: Retain the requested image tag
+        if: inputs.image-tag != ''
+        shell: bash
+        env:
+          IMAGE_REFERENCE: ${{ steps.release.outputs.image }}
+          IMAGE_TAG: ${{ inputs.image-tag }}
+        run: crane tag -- "$IMAGE_REFERENCE" "${IMAGE_TAG//+/_}"
