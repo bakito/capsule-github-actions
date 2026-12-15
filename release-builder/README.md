@@ -43,6 +43,25 @@ For GHCR, publishing uses the caller's GitHub actor and token. Other registries
 require an explicit `registry-username` and `registry-password` secret. Do not use
 `secrets: inherit`. `sign-image` defaults to `true`; provenance is always generated.
 
+## Image version compatibility
+
+Both ko workflows accept an optional `image-tag`. It overrides the version and
+ko tags passed to the export Task, allowing projects that use `v`-prefixed image
+versions to retain their metadata and existing Helm image references:
+
+```yaml
+with:
+  component: capsule-proxy
+  image: ghcr.io/projectcapsule/capsule-proxy
+  image-tag: ${{ github.ref_name }}
+```
+
+The release workflow adds this tag to the validated, signed, and attested digest.
+The normalized release-version and `latest` tags remain available. OCI tags replace
+SemVer `+` with `_`. Docker's registry login remains available until job cleanup,
+so the extra tag uses the same authenticated registry client. The publisher never
+executes caller code for tagging. Omitting the input preserves existing behavior.
+
 ## Custom base images and PR builds
 
 `release-ko.yml` delegates its build to `build-ko.yml`. Call `build-ko.yml`
